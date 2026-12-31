@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>購屋房貸負債比試算</title>
+<meta name="description" content="輸入房價、貸款成數、利率、年限與收入負債，立即算出月付金、負債比與最高可貸金額。">
+<meta name="theme-color" content="#0a2540">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="房貸試算">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f7fb,#06182b);--card:light-dark(#fff,#0d2a47);--ink:light-dark(#0a2540,#e8f1fa);--mute:light-dark(#516277,#9fb4c9);--line:light-dark(#d9e2ec,#1f4166);--sea:#0a2540;--sky:#8fd3ff;--pink:#ff5c8a;--ok:light-dark(#0f7a4a,#5fd39a);--warn:light-dark(#b26a00,#ffc266)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk","Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--sea);color:#fff;padding:calc(24px + env(safe-area-inset-top)) 16px 28px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header .wrap{padding:0}
+h1{font-weight:300;font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 8px;letter-spacing:-.01em}
+header p{margin:0;color:var(--sky);max-width:62ch}
+main{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px;padding:20px 0 24px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+h2{font-size:19px;margin:0 0 12px;font-weight:700}
+h3{font-size:15px;margin:18px 0 8px;color:var(--mute);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 12px}
+label{display:block;font-size:14px;color:var(--mute)}
+input,select{display:block;width:100%;margin-top:4px;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 10px;min-height:44px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--sky);outline-offset:1px}
+.unit{font-size:12px;color:var(--mute)}
+button{font:inherit;font-size:15px;min-height:44px;padding:8px 16px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.pri{background:var(--pink);border-color:var(--pink);color:#fff;font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+.result{position:sticky;top:12px;align-self:start}
+@media(max-width:900px){.result{position:static}}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:6px 0 16px}
+.big div{border-top:1px solid var(--line);padding-top:8px}
+.big b{display:block;font-size:28px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.big span{font-size:13px;color:var(--mute)}
+.dti{font-size:clamp(52px,9vw,76px);font-weight:300;line-height:1;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;padding:3px 10px;border-radius:99px;font-size:14px;font-weight:700;margin-left:8px;vertical-align:middle}
+.b-ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.b-warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.b-bad{background:color-mix(in srgb,var(--pink) 16%,transparent);color:var(--pink)}
+.bar{position:relative;height:16px;background:var(--bg);border:1px solid var(--line);border-radius:99px;margin:14px 0 22px}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:99px;background:var(--sky);transition:width .3s}
+.bar i.over{background:var(--pink)}
+.bar em{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--ink)}
+.bar em::after{content:attr(data-t);position:absolute;top:22px;left:50%;transform:translateX(-50%);font-size:12px;font-style:normal;white-space:nowrap;color:var(--mute)}
+.lines{margin:0;padding:0;list-style:none;font-size:15px}
+.lines li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line)}
+.lines li b{font-variant-numeric:tabular-nums;text-align:right}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+#msg{font-size:14px;color:var(--ok)}
+#install{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:calc(24px + env(safe-area-inset-bottom))}
+#install h2{font-size:16px;margin-bottom:6px}
+#install p{margin:4px 0;font-size:14px;color:var(--mute)}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>購屋房貸負債比試算</h1>
+<p>輸入房價、貸款條件與收入負債，立即看月付金、負債比與最高可貸金額。資料只留在你的手機，不會上傳。</p>
+</div></header>
+
+<div class="wrap">
+<main>
+<section>
+<h2>房貸條件</h2>
+<div class="grid">
+<label>房屋總價 <span class="unit">萬元</span><input id="price" type="number" inputmode="decimal" min="0" value="1580"></label>
+<label>貸款成數 <span class="unit">%</span><input id="ltv" type="number" inputmode="decimal" min="0" max="100" value="80"></label>
+<label>年利率 <span class="unit">%</span><input id="rate" type="number" inputmode="decimal" step="0.001" min="0" value="2.185"></label>
+<label>貸款年限
+<select id="years"><option value="20">20 年</option><option value="30" selected>30 年</option><option value="40">40 年</option></select></label>
+<label>寬限期
+<select id="grace"><option value="0" selected>無</option><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option><option value="5">5 年</option></select></label>
+<label>銀行負債比上限
+<select id="limit"><option value="50">50%（一般審核）</option><option value="60" selected>60%</option><option value="70">70%（較寬鬆）</option></select></label>
+</div>
+
+<h3>每月收入 <span class="unit">元</span></h3>
+<div class="grid">
+<label>本人月收入<input id="inc1" type="number" inputmode="numeric" min="0" value="65000"></label>
+<label>配偶／共同借款人<input id="inc2" type="number" inputmode="numeric" min="0" value="45000"></label>
+<label>其他固定收入<input id="inc3" type="number" inputmode="numeric" min="0" value="0"></label>
+</div>
+
+<h3>既有每月負債 <span class="unit">元</span></h3>
+<div class="grid">
+<label>信用貸款<input id="d1" type="number" inputmode="numeric" min="0" value="8000"></label>
+<label>汽機車貸款<input id="d2" type="number" inputmode="numeric" min="0" value="0"></label>
+<label>其他房貸<input id="d3" type="number" inputmode="numeric" min="0" value="0"></label>
+<label>信用卡／分期<input id="d4" type="number" inputmode="numeric" min="0" value="3000"></label>
+<label>其他負債<input id="d5" type="number" inputmode="numeric" min="0" value="0"></label>
+</div>
+<div class="row"><button id="reset">恢復範例數字</button></div>
+</section>
+
+<section class="result" aria-live="polite">
+<h2>試算結果</h2>
+<div><span class="dti" id="rDti">0%</span><span class="badge" id="rBadge"></span></div>
+<div class="unit">總負債比＝（新房貸月付＋既有負債）÷ 月收入</div>
+<div class="bar"><i id="rBar"></i><em id="rMark"></em></div>
+
+<div class="big">
+<div><b id="rLoan">0</b><span>貸款金額（萬）</span></div>
+<div><b id="rDown">0</b><span>自備款（萬）</span></div>
+<div><b id="rPay">0</b><span>寬限後月付金（元）</span></div>
+<div><b id="rMax">0</b><span>依上限最高可貸（萬）</span></div>
+</div>
+
+<ul class="lines">
+<li><span>寬限期內月付（只繳利息）</span><b id="rGrace">—</b></li>
+<li><span>月收入合計</span><b id="rInc">0</b></li>
+<li><span>既有負債合計</span><b id="rDebt">0</b></li>
+<li><span>每月總支出（含新房貸）</span><b id="rTotal">0</b></li>
+<li><span>負債比上限可負擔月付</span><b id="rRoom">0</b></li>
+<li><span>總利息（全期）</span><b id="rInt">0</b></li>
+<li><span>收入至少需要（月）</span><b id="rNeed">0</b></li>
+</ul>
+<div class="row"><button class="pri" id="copy">複製試算結果</button><span id="msg"></span></div>
+<p class="note">本息平均攤還試算，負債比以寬限期後月付計算。實際核貸成數、利率與負債比標準依各銀行審核為準，僅供參考。</p>
+</section>
+</main>
+
+<div id="install">
+<h2>把試算放到手機主畫面</h2>
+<p><b>iPhone：</b>用 Safari 開啟本頁 → 按下方「分享」→「加入主畫面」。</p>
+<p><b>Android：</b>用 Chrome 開啟本頁 → 右上角「⋮」→「加到主畫面」或「安裝應用程式」。</p>
+<div class="row" id="installRow" hidden><button class="pri" id="installBtn">安裝到手機</button></div>
+</div>
+</div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const n=i=>parseFloat($(i).value)||0;
+const f=x=>Math.round(x).toLocaleString('zh-TW');
+const w=x=>(Math.round(x/1000)/10).toLocaleString('zh-TW',{maximumFractionDigits:1});
+const FIELDS=['price','ltv','rate','years','grace','limit','inc1','inc2','inc3','d1','d2','d3','d4','d5'];
+const KEY='loan-calc-v1';
+const pmt=(P,rate,m)=>{if(m<=0)return 0;const r=rate/100/12;if(!r)return P/m;const q=(1+r)**m;return P*r*q/(q-1)};
+const DEF={};FIELDS.forEach(i=>DEF[i]=$(i).value);
+let last={};
+
+function calc(){
+  const price=n('price')*1e4,loan=price*n('ltv')/100,rate=n('rate'),yrs=n('years'),gr=Math.min(n('grace'),yrs-1);
+  const m=(yrs-gr)*12,pay=pmt(loan,rate,m),payG=loan*rate/1200;
+  const inc=n('inc1')+n('inc2')+n('inc3'),debt=n('d1')+n('d2')+n('d3')+n('d4')+n('d5');
+  const total=pay+debt,dti=inc?total/inc*100:0,lim=n('limit');
+  const room=inc*lim/100-debt,unit=pmt(1,rate,m),maxLoan=room>0&&unit?room/unit:0;
+  const interest=payG*gr*12+pay*m-loan,need=lim?total/(lim/100):0;
+  last={price,loan,pay,payG,dti,lim,maxLoan,gr,yrs,rate};
+  $('rDti').textContent=dti.toFixed(1)+'%';
+  const b=$('rBadge');
+  if(!inc){b.textContent='請輸入收入';b.className='badge b-warn'}
+  else if(dti<=lim){b.textContent='在上限內';b.className='badge b-ok'}
+  else if(dti<=lim+10){b.textContent='略超過，需加強';b.className='badge b-warn'}
+  else{b.textContent='超過上限';b.className='badge b-bad'}
+  $('rBar').style.width=Math.min(dti,100)+'%';
+  $('rBar').className=dti>lim?'over':'';
+  $('rMark').style.left=lim+'%';$('rMark').dataset.t='上限 '+lim+'%';
+  $('rLoan').textContent=w(loan);$('rDown').textContent=w(price-loan);
+  $('rPay').textContent=f(pay);$('rMax').textContent=w(maxLoan);
+  $('rGrace').textContent=gr?f(payG)+' 元（'+gr+' 年）':'—';
+  $('rInc').textContent=f(inc)+' 元';$('rDebt').textContent=f(debt)+' 元';
+  $('rTotal').textContent=f(total)+' 元';
+  $('rRoom').textContent=room>0?f(room)+' 元':'已無額度';
+  $('rInt').textContent=f(interest)+' 元';
+  $('rNeed').textContent=f(need)+' 元';
+}
+function store(){try{const o={};FIELDS.forEach(i=>o[i]=$(i).value);localStorage.setItem(KEY,JSON.stringify(o))}catch{}}
+function restore(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o)FIELDS.forEach(i=>{if(o[i]!==undefined)$(i).value=o[i]})}catch{}}
+const on=e=>{if(FIELDS.includes(e.target.id)){calc();store()}};
+document.addEventListener('input',on);document.addEventListener('change',on);
+
+$('reset').addEventListener('click',()=>{FIELDS.forEach(i=>$(i).value=DEF[i]);calc();store()});
+$('copy').addEventListener('click',async()=>{
+  const L=last;
+  const t=[`【購屋房貸試算】`,`房屋總價：${w(L.price)} 萬`,`貸款 ${n('ltv')}%：${w(L.loan)} 萬（自備款 ${w(L.price-L.loan)} 萬）`,
+    `利率 ${L.rate}%／${L.yrs} 年${L.gr?'／寬限 '+L.gr+' 年':''}`,L.gr?`寬限期月付：約 ${f(L.payG)} 元`:'',
+    `${L.gr?'寬限後':''}月付金：約 ${f(L.pay)} 元`,`總負債比：${L.dti.toFixed(1)}%（銀行上限約 ${L.lim}%）`,
+    `依目前收入最高可貸：約 ${w(L.maxLoan)} 萬`,`※ 試算僅供參考，實際依銀行核貸為準`].filter(Boolean).join('\n');
+  try{await navigator.clipboard.writeText(t);$('msg').textContent='已複製，可貼到 LINE'}catch{$('msg').textContent='無法自動複製'}
+  setTimeout(()=>$('msg').textContent='',4000);
+});
+
+let deferred=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('installRow').hidden=false});
+$('installBtn').addEventListener('click',async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$('installRow').hidden=true});
+if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)$('install').hidden=true;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+restore();calc();
+}
+</script>
+</body>
+</html>
