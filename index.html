@@ -127,6 +127,8 @@
   }
   .price-select:focus{ outline:2px solid var(--brass); outline-offset:1px; }
   .price-select.active{ background:var(--ink); color:#fff; border-color:var(--ink); }
+  .radius-hint{ width:100%; font-size:11px; color:var(--text-dim); padding-top:2px; }
+  .item-dist{ font-size:11px; color:var(--brass); font-weight:700; margin-left:6px; }
   #list{
     flex:1;
     overflow-y:auto;
@@ -255,6 +257,14 @@
         <option value="3000-5000">3000–5000萬</option>
         <option value="5000-">5000萬以上</option>
       </select>
+      <select class="price-select active" id="radiusRange" aria-label="距離範圍篩選">
+        <option value="0">📍 不限距離</option>
+        <option value="1">1 公里內</option>
+        <option value="2">2 公里內</option>
+        <option value="3" selected>3 公里內</option>
+        <option value="5">5 公里內</option>
+      </select>
+      <div class="radius-hint" id="radiusHint"></div>
     </div>
     <div id="list"></div>
   </div>
@@ -318,6 +328,7 @@ DATA.forEach(item => {
   if(item.detail){ html += `<div class="popup-detail">${item.detail}</div>`; }
   if(item.approx){ html += `<div class="popup-row" style="color:#a4462f;">⚠ 座標為概略位置，門牌待補</div>`; }
   if(item.link){ html += `<a class="popup-link" href="${item.link}" target="_blank" rel="noopener">查看詳情 →</a>`; }
+  html += `<div class="popup-row"><a href="#" onclick="centerOn(${item.id});return false;" style="color:#3f6b5c;font-weight:700;">📍 以此物件為中心看周邊</a></div>`;
   marker.bindPopup(html, { maxWidth: 280 });
   markers[item.id] = marker;
   bounds.push([item.lat, item.lon]);
@@ -326,10 +337,33 @@ DATA.forEach(item => {
 if(bounds.length){ map.fitBounds(bounds, { padding: [30,30] }); }
 
 let activeFilter = 'all';
+const STORE = { lat: 24.9806, lon: 121.5585, label: '中信房屋 文山木新店（木新路三段239號，概略位置）' };
+let center = { lat: STORE.lat, lon: STORE.lon, label: STORE.label };
+let radiusKm = 3;
+const centerMarker = L.marker([center.lat, center.lon], { icon: L.divIcon({ className:'', html:'<div style="font-size:24px;line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))">🏠</div>', iconSize:[24,24], iconAnchor:[12,22] }), zIndexOffset: 1000 }).addTo(map);
+const circle = L.circle([center.lat, center.lon], { radius: radiusKm*1000, color:'#3f6b5c', weight:2, fillColor:'#3f6b5c', fillOpacity:0.07, interactive:false }).addTo(map);
+function distKm(a, b){
+  const R=6371, toR=Math.PI/180;
+  const dLat=(b.lat-a.lat)*toR, dLon=(b.lon-a.lon)*toR;
+  const h=Math.sin(dLat/2)**2+Math.cos(a.lat*toR)*Math.cos(b.lat*toR)*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+function setCenter(lat, lon, label){
+  center = { lat, lon, label };
+  centerMarker.setLatLng([lat, lon]);
+  centerMarker.bindTooltip('範圍中心：' + label);
+  circle.setLatLng([lat, lon]);
+  renderList();
+}
+centerMarker.bindTooltip('範圍中心：' + center.label);
+map.on('click', (e) => { if(radiusKm > 0) setCenter(e.latlng.lat, e.latlng.lng, '地圖上點選的位置'); });
+function centerOn(id){ const it = DATA.find(d => d.id === id); if(it){ map.closePopup(); setCenter(it.lat, it.lon, '#' + it.id + ' ' + it.name); } }
+function resetCenter(){ setCenter(STORE.lat, STORE.lon, STORE.label); }
 let searchTerm = '';
 let priceRange = 'all';
 
 function passesFilter(item){
+  if(radiusKm > 0 && distKm(center, item) > radiusKm) return false;
   if(activeFilter === 'new' && !item.new) return false;
   if(activeFilter === 'link' && !item.link) return false;
   if(activeFilter === 'key' && !item.key) return false;
@@ -350,6 +384,9 @@ function passesFilter(item){
 function renderList(){
   const list = document.getElementById('list');
   const filtered = DATA.filter(passesFilter);
+  if(radiusKm > 0) filtered.sort((a,b) => distKm(center,a) - distKm(center,b));
+  const hint = document.getElementById('radiusHint');
+  hint.innerHTML = radiusKm > 0 ? `中心：${center.label}　<a href="#" onclick="resetCenter();return false;">回到本店</a>　（點地圖可換中心，距離為直線距離）` : '';
   document.getElementById('countBadge').textContent = `共 ${DATA.length} 筆・🔑 ${DATA.filter(d=>d.key).length} 筆有鑰匙・顯示 ${filtered.length} 筆`;
 
   // 同步地圖釘子:只顯示符合篩選的物件
@@ -375,7 +412,7 @@ function renderList(){
     return `<div class="item" data-id="${item.id}">
       <div class="item-top">
         <div class="item-name"><span class="num">#${item.id}</span>${item.name}</div>
-        <div class="item-price">${priceText}</div>
+        <div class="item-price">${priceText}${radiusKm > 0 ? `<span class="item-dist">${distKm(center,item).toFixed(1)}km</span>` : ''}</div>
       </div>
       <div class="item-addr">${item.addr || ''}${item.agent ? ' ｜ 承辦 ' + item.agent : ''}</div>
       <div class="item-tags">${tags}</div>
@@ -415,7 +452,22 @@ document.getElementById('priceRange').addEventListener('change', (e) => {
   renderList();
 });
 
+document.getElementById('radiusRange').addEventListener('change', (e) => {
+  radiusKm = Number(e.target.value);
+  e.target.classList.toggle('active', radiusKm > 0);
+  if(radiusKm > 0){
+    circle.setRadius(radiusKm*1000);
+    if(!map.hasLayer(circle)) circle.addTo(map);
+    if(!map.hasLayer(centerMarker)) centerMarker.addTo(map);
+    map.fitBounds(circle.getBounds(), { padding:[20,20] });
+  } else {
+    map.removeLayer(circle); map.removeLayer(centerMarker);
+  }
+  renderList();
+});
+
 renderList();
+map.fitBounds(circle.getBounds(), { padding:[20,20] });
 </script>
 </body>
 </html>
