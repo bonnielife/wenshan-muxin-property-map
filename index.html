@@ -206,6 +206,21 @@
     flex:1;
     background:#dfe6df;
   }
+  #map.boxmode, #map.boxmode .leaflet-interactive{ cursor:crosshair !important; }
+  #pickBar{ display:none; border-bottom:1px solid var(--line); background:#f7f3e6; padding:9px 12px; font-size:12px; }
+  #pickBar.show{ display:block; }
+  .pick-top{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .pick-top b{ color:var(--ink); margin-right:auto; }
+  .pick-btn{ font-size:11.5px; padding:4px 10px; border-radius:20px; border:1px solid #c6d8fb; background:#e8f0fe; color:#1a56c4; text-decoration:none; cursor:pointer; font-family:inherit; white-space:nowrap; }
+  .pick-btn.plain{ background:var(--paper); color:var(--text-dim); border-color:var(--line); }
+  .pick-list{ margin-top:6px; max-height:120px; overflow-y:auto; }
+  .pick-row{ display:flex; justify-content:space-between; gap:6px; padding:2px 0; color:var(--text-dim); }
+  .pick-row span:last-child{ color:var(--brass); font-weight:700; white-space:nowrap; }
+  .pick-note{ margin-top:4px; font-size:10.5px; color:var(--text-dim); }
+  .item input.pick{ margin:0 6px 0 0; width:15px; height:15px; accent-color:#1a56c4; vertical-align:-2px; cursor:pointer; }
+  .item.picked{ background:#eef4ff; }
+  .box-ctl{ background:#fff; border:2px solid rgba(0,0,0,.2); border-radius:4px; padding:5px 9px; font-size:12.5px; font-weight:700; cursor:pointer; font-family:'Noto Sans TC',sans-serif; color:#16302c; }
+  .box-ctl.on{ background:#1a56c4; color:#fff; }
   .leaflet-popup-content-wrapper{
     border-radius:10px;
     font-family:'Noto Sans TC', sans-serif;
@@ -298,6 +313,7 @@
       </select>
       <div class="radius-hint" id="radiusHint"></div>
     </div>
+    <div id="pickBar"></div>
     <div id="list"></div>
     <div id="nearby"></div>
   </div>
@@ -370,6 +386,7 @@ DATA.forEach(item => {
   if(item.approx){ html += `<div class="popup-row" style="color:#a4462f;">⚠ 座標為概略位置，門牌待補</div>`; }
   if(item.link){ html += `<a class="popup-link" href="${item.link}" target="_blank" rel="noopener">查看詳情 →</a>`; }
   html += `<div><a class="popup-gbtn" href="${gmapUrl(item)}" target="_blank" rel="noopener">🗺️ Google 地圖</a><a class="popup-gbtn" href="${gmapNavUrl(item)}" target="_blank" rel="noopener">🚗 Google 導航</a></div>`;
+  html += `<div class="popup-row"><a href="#" onclick="togglePick(${item.id});map.closePopup();return false;" style="color:#1a56c4;font-weight:700;">📐 圈選／取消（量距離）</a></div>`;
   html += `<div class="popup-row"><a href="#" onclick="showNearby(${item.id});return false;" style="color:#16302c;font-weight:700;">🚇 查附近環境交通</a></div>`;
   html += `<div class="popup-row"><a href="#" onclick="centerOn(${item.id});return false;" style="color:#3f6b5c;font-weight:700;">📍 以此物件為中心看周邊</a></div>`;
   marker.bindPopup(html, { maxWidth: 280 });
@@ -399,7 +416,7 @@ function setCenter(lat, lon, label){
   renderList();
 }
 centerMarker.bindTooltip('範圍中心：' + center.label);
-map.on('click', (e) => { if(radiusKm > 0) setCenter(e.latlng.lat, e.latlng.lng, '地圖上點選的位置'); });
+map.on('click', (e) => { if(boxMode) return; if(radiusKm > 0) setCenter(e.latlng.lat, e.latlng.lng, '地圖上點選的位置'); });
 function centerOn(id){ const it = DATA.find(d => d.id === id); if(it){ map.closePopup(); setCenter(it.lat, it.lon, '#' + it.id + ' ' + it.name); } }
 function resetCenter(){ setCenter(STORE.lat, STORE.lon, STORE.label); }
 let searchTerm = '';
@@ -452,9 +469,9 @@ function renderList(){
     if(item.link) tags += '<span class="tag link">有連結</span>';
     if(item.approx) tags += '<span class="tag approx">座標概略</span>';
     tags += `<a class="gmap-mini" href="${gmapUrl(item)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">🗺️ Google地圖</a>`;
-    return `<div class="item" data-id="${item.id}">
+    return `<div class="item${picked.includes(item.id)?' picked':''}" data-id="${item.id}">
       <div class="item-top">
-        <div class="item-name"><span class="num">#${item.id}</span>${item.name}</div>
+        <div class="item-name"><input type="checkbox" class="pick" data-id="${item.id}" ${picked.includes(item.id)?'checked':''} title="圈選量距離" onclick="event.stopPropagation();togglePick(${item.id})"><span class="num">#${item.id}</span>${item.name}</div>
         <div class="item-price">${priceText}${radiusKm > 0 ? `<span class="item-dist">${distKm(center,item).toFixed(1)}km</span>` : ''}</div>
       </div>
       <div class="item-addr">${item.addr || ''}${item.agent ? ' ｜ 承辦 ' + item.agent : ''}</div>
@@ -676,6 +693,92 @@ function copyNearby(){
   if(navigator.clipboard && window.isSecureContext){ navigator.clipboard.writeText(text).then(done, () => prompt('請手動複製：', text)); }
   else { prompt('請手動複製：', text); }
 }
+
+// ===== 圈選物件 → Google 地圖量距離 =====
+let picked = [];            // 依圈選順序
+let boxMode = false;
+const pickLayer = L.layerGroup().addTo(map);
+const GMAP_MAX = 11;        // Google 路線網址最多：起點＋9 個中途點＋終點
+
+function togglePick(id){
+  const i = picked.indexOf(id);
+  if(i >= 0) picked.splice(i, 1); else picked.push(id);
+  updatePicks();
+}
+function clearPicks(){ picked = []; updatePicks(); }
+function pickItems(){ return picked.map(id => DATA.find(d => d.id === id)).filter(Boolean); }
+
+function gmapRouteUrl(mode){
+  const its = pickItems().slice(0, GMAP_MAX);
+  if(its.length < 2) return '#';
+  const q = its.map(gmapQuery);
+  let u = 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(q[0]) +
+          '&destination=' + encodeURIComponent(q[q.length-1]) + '&travelmode=' + mode;
+  if(q.length > 2) u += '&waypoints=' + q.slice(1, -1).map(encodeURIComponent).join('%7C');
+  return u;
+}
+
+function updatePicks(){
+  const its = pickItems();
+  pickLayer.clearLayers();
+  its.forEach((it, i) => {
+    L.circleMarker([it.lat, it.lon], { radius:17, color:'#1a56c4', weight:3, fill:false, interactive:false }).addTo(pickLayer);
+    L.marker([it.lat, it.lon], { interactive:false, icon: L.divIcon({ className:'', html:`<div style="background:#1a56c4;color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:1px 6px;box-shadow:0 1px 3px rgba(0,0,0,.35)">${i+1}</div>`, iconSize:[20,16], iconAnchor:[-8,34] }) }).addTo(pickLayer);
+  });
+  if(its.length >= 2){
+    L.polyline(its.map(it => [it.lat, it.lon]), { color:'#1a56c4', weight:3, dashArray:'6 6', interactive:false }).addTo(pickLayer);
+    for(let i = 1; i < its.length; i++){
+      const a = its[i-1], b = its[i];
+      L.marker([(a.lat+b.lat)/2, (a.lon+b.lon)/2], { interactive:false, icon: L.divIcon({ className:'', html:`<div style="background:#fff;border:1px solid #1a56c4;color:#1a56c4;border-radius:10px;font-size:11px;font-weight:700;padding:1px 6px;white-space:nowrap">${fmtDist(distKm(a,b))}</div>`, iconSize:[60,18], iconAnchor:[30,9] }) }).addTo(pickLayer);
+    }
+  }
+  const bar = document.getElementById('pickBar');
+  bar.classList.toggle('show', its.length > 0);
+  if(its.length){
+    let total = 0, rows = '';
+    for(let i = 1; i < its.length; i++){ const d = distKm(its[i-1], its[i]); total += d;
+      rows += `<div class="pick-row"><span>${i}→${i+1}　#${its[i-1].id} → #${its[i].id}</span><span>${fmtDist(d)}</span></div>`; }
+    bar.innerHTML = `<div class="pick-top"><b>📐 已圈選 ${its.length} 間</b>
+        ${its.length >= 2 ? `<a class="pick-btn" target="_blank" rel="noopener" href="${gmapRouteUrl('driving')}">🚗 Google 開車</a>
+        <a class="pick-btn" target="_blank" rel="noopener" href="${gmapRouteUrl('walking')}">🚶 Google 步行</a>` : ''}
+        <button class="pick-btn plain" onclick="clearPicks()">清除</button></div>
+      <div class="pick-list">${its.map((it,i) => `<div class="pick-row"><span>${i+1}. #${it.id} ${escapeHtml(it.name)}</span></div>`).join('')}${rows}
+      ${its.length >= 2 ? `<div class="pick-row"><span>直線合計</span><span>${fmtDist(total)}</span></div>` : ''}</div>
+      <div class="pick-note">${its.length < 2 ? '再圈選 1 間以上即可量距離。' : '地圖上為直線距離；按 Google 開車／步行看實際路線距離與時間（依圈選順序）。'}${its.length > GMAP_MAX ? `<br><b style="color:#a4462f">Google 路線一次最多 ${GMAP_MAX} 間，只會帶入前 ${GMAP_MAX} 間。</b>` : ''}${its.some(it => it.approx) ? '<br>⚠ 部分物件座標為概略位置，距離僅供參考。' : ''}</div>`;
+  }
+  document.querySelectorAll('#list .item').forEach(el => {
+    const on = picked.includes(Number(el.dataset.id));
+    el.classList.toggle('picked', on);
+    const cb = el.querySelector('input.pick'); if(cb) cb.checked = on;
+  });
+}
+function fmtDist(km){ return km < 1 ? Math.round(km*1000) + ' 公尺' : km.toFixed(2) + ' 公里'; }
+
+// 地圖上「⬚ 框選」：拖曳畫框，框內顯示中的物件全部圈選
+const BoxCtl = L.Control.extend({ options:{ position:'topleft' },
+  onAdd(){ const b = L.DomUtil.create('button', 'box-ctl'); b.type = 'button'; b.textContent = '⬚ 框選';
+    b.title = '開啟後在地圖上拖曳畫框，框內物件會被圈選';
+    L.DomEvent.disableClickPropagation(b);
+    L.DomEvent.on(b, 'click', () => setBoxMode(!boxMode)); this._b = b; return b; } });
+const boxCtl = new BoxCtl(); map.addControl(boxCtl);
+let boxStart = null, boxRect = null;
+function setBoxMode(on){
+  boxMode = on;
+  boxCtl._b.classList.toggle('on', on);
+  boxCtl._b.textContent = on ? '⬚ 框選中（再按結束）' : '⬚ 框選';
+  document.getElementById('map').classList.toggle('boxmode', on);
+  if(on) map.dragging.disable(); else map.dragging.enable();
+}
+map.on('mousedown', e => { if(!boxMode) return; boxStart = e.latlng;
+  boxRect = L.rectangle([boxStart, boxStart], { color:'#1a56c4', weight:2, dashArray:'4 4', fillOpacity:0.08, interactive:false }).addTo(map); });
+map.on('mousemove', e => { if(boxMode && boxStart && boxRect) boxRect.setBounds([boxStart, e.latlng]); });
+map.on('mouseup', e => {
+  if(!boxMode || !boxStart) return;
+  const bnds = L.latLngBounds(boxStart, e.latlng);
+  map.removeLayer(boxRect); boxRect = null; boxStart = null;
+  DATA.forEach(it => { if(map.hasLayer(markers[it.id]) && bnds.contains([it.lat, it.lon]) && !picked.includes(it.id)) picked.push(it.id); });
+  updatePicks();
+});
 
 renderList();
 map.fitBounds(circle.getBounds(), { padding:[20,20] });
