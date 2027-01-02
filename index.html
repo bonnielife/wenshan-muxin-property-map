@@ -232,6 +232,13 @@
     font-weight:600;
   }
   .popup-link:hover{ background:#9c6f24; }
+  .popup-gbtn{ display:inline-block; margin:8px 6px 0 0; padding:5px 10px; border-radius:6px; font-size:12px; text-decoration:none; font-weight:600; background:#e8f0fe; color:#1a56c4 !important; border:1px solid #c6d8fb; }
+  .popup-gbtn:hover{ background:#d4e3fd; }
+  .gmap-mini{ font-size:10.5px; padding:2px 7px; border-radius:4px; background:#e8f0fe; color:#1a56c4; text-decoration:none; }
+  .price-custom{ width:100%; display:flex; align-items:center; gap:5px; font-size:11.5px; color:var(--text-dim); }
+  .price-custom input{ width:74px; padding:4px 8px; border:1px solid var(--line); border-radius:20px; font-size:11.5px; font-family:inherit; background:var(--paper); color:var(--text); }
+  .price-custom input:focus{ outline:2px solid var(--brass); outline-offset:1px; }
+  .price-custom button{ font-size:11px; padding:3px 9px; border-radius:20px; border:1px solid var(--line); background:var(--paper); cursor:pointer; font-family:inherit; color:var(--text-dim); }
   .empty-state{
     padding:40px 20px;
     text-align:center;
@@ -272,7 +279,16 @@
         <option value="2000-3000">2000–3000萬</option>
         <option value="3000-5000">3000–5000萬</option>
         <option value="5000-">5000萬以上</option>
+        <option value="custom">✏️ 自訂區間</option>
       </select>
+      <div class="price-custom">
+        <span>💰 自訂</span>
+        <input type="number" id="priceMin" min="0" step="50" inputmode="numeric" placeholder="最低" aria-label="最低價格（萬）">
+        <span>～</span>
+        <input type="number" id="priceMax" min="0" step="50" inputmode="numeric" placeholder="最高" aria-label="最高價格（萬）">
+        <span>萬</span>
+        <button type="button" id="priceClear">清除</button>
+      </div>
       <select class="price-select active" id="radiusRange" aria-label="距離範圍篩選">
         <option value="0">📍 不限距離</option>
         <option value="1">1 公里內</option>
@@ -331,6 +347,14 @@ function makeIcon(item){
   });
 }
 
+// 開到 Google 地圖：有完整門牌用地址查，否則用座標
+function gmapQuery(item){
+  const full = item.addr && /號/.test(item.addr) && /^(臺|台)?[^\d]{1,3}[市縣]/.test(item.addr);
+  return full ? item.addr : (item.lat + ',' + item.lon);
+}
+function gmapUrl(item){ return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(gmapQuery(item)); }
+function gmapNavUrl(item){ return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(gmapQuery(item)); }
+
 const markers = {};
 const bounds = [];
 
@@ -345,6 +369,7 @@ DATA.forEach(item => {
   if(item.detail){ html += `<div class="popup-detail">${item.detail}</div>`; }
   if(item.approx){ html += `<div class="popup-row" style="color:#a4462f;">⚠ 座標為概略位置，門牌待補</div>`; }
   if(item.link){ html += `<a class="popup-link" href="${item.link}" target="_blank" rel="noopener">查看詳情 →</a>`; }
+  html += `<div><a class="popup-gbtn" href="${gmapUrl(item)}" target="_blank" rel="noopener">🗺️ Google 地圖</a><a class="popup-gbtn" href="${gmapNavUrl(item)}" target="_blank" rel="noopener">🚗 Google 導航</a></div>`;
   html += `<div class="popup-row"><a href="#" onclick="showNearby(${item.id});return false;" style="color:#16302c;font-weight:700;">🚇 查附近環境交通</a></div>`;
   html += `<div class="popup-row"><a href="#" onclick="centerOn(${item.id});return false;" style="color:#3f6b5c;font-weight:700;">📍 以此物件為中心看周邊</a></div>`;
   marker.bindPopup(html, { maxWidth: 280 });
@@ -378,19 +403,18 @@ map.on('click', (e) => { if(radiusKm > 0) setCenter(e.latlng.lat, e.latlng.lng, 
 function centerOn(id){ const it = DATA.find(d => d.id === id); if(it){ map.closePopup(); setCenter(it.lat, it.lon, '#' + it.id + ' ' + it.name); } }
 function resetCenter(){ setCenter(STORE.lat, STORE.lon, STORE.label); }
 let searchTerm = '';
-let priceRange = 'all';
+let priceMin = null, priceMax = null;
 
 function passesFilter(item){
   if(radiusKm > 0 && distKm(center, item) > radiusKm) return false;
   if(activeFilter === 'new' && !item.new) return false;
   if(activeFilter === 'link' && !item.link) return false;
   if(activeFilter === 'key' && !item.key) return false;
-  if(priceRange !== 'all'){
+  if(priceMin !== null || priceMax !== null){
     const p = item.price;
     if(p === null || p === undefined || p === '') return false;
-    const [lo, hi] = priceRange.split('-');
-    if(lo && p < Number(lo)) return false;
-    if(hi && p >= Number(hi)) return false;
+    if(priceMin !== null && p < priceMin) return false;
+    if(priceMax !== null && p > priceMax) return false;
   }
   if(searchTerm){
     const hay = (item.name + ' ' + item.addr + ' ' + (item.agent||'') + (item.key ? ' 有鑰匙 key 鑰匙' : '')).toLowerCase();
@@ -427,6 +451,7 @@ function renderList(){
     if(item.new) tags += '<span class="tag new">新增</span>';
     if(item.link) tags += '<span class="tag link">有連結</span>';
     if(item.approx) tags += '<span class="tag approx">座標概略</span>';
+    tags += `<a class="gmap-mini" href="${gmapUrl(item)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">🗺️ Google地圖</a>`;
     return `<div class="item" data-id="${item.id}">
       <div class="item-top">
         <div class="item-name"><span class="num">#${item.id}</span>${item.name}</div>
@@ -464,11 +489,26 @@ document.querySelectorAll('.chip').forEach(chip => {
   });
 });
 
-document.getElementById('priceRange').addEventListener('change', (e) => {
-  priceRange = e.target.value;
-  e.target.classList.toggle('active', priceRange !== 'all');
+const priceSel = document.getElementById('priceRange');
+const priceMinEl = document.getElementById('priceMin');
+const priceMaxEl = document.getElementById('priceMax');
+function numOrNull(v){ v = String(v).trim(); return v === '' || isNaN(Number(v)) ? null : Number(v); }
+function applyPrice(){
+  priceMin = numOrNull(priceMinEl.value);
+  priceMax = numOrNull(priceMaxEl.value);
+  if(priceMin !== null && priceMax !== null && priceMin > priceMax){ [priceMin, priceMax] = [priceMax, priceMin]; }
+  priceSel.classList.toggle('active', priceMin !== null || priceMax !== null);
   renderList();
+}
+priceSel.addEventListener('change', (e) => {
+  const v = e.target.value;
+  if(v === 'custom'){ priceMinEl.focus(); return; }
+  if(v === 'all'){ priceMinEl.value = ''; priceMaxEl.value = ''; }
+  else { const [lo, hi] = v.split('-'); priceMinEl.value = lo || ''; priceMaxEl.value = hi || ''; }
+  applyPrice();
 });
+[priceMinEl, priceMaxEl].forEach(el => el.addEventListener('input', () => { priceSel.value = 'custom'; applyPrice(); }));
+document.getElementById('priceClear').addEventListener('click', () => { priceMinEl.value = ''; priceMaxEl.value = ''; priceSel.value = 'all'; applyPrice(); });
 
 document.getElementById('radiusRange').addEventListener('change', (e) => {
   radiusKm = Number(e.target.value);
